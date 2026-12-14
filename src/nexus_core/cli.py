@@ -92,6 +92,17 @@ def main(argv: list[str] | None = None) -> int:
     from .mcp.cli import add_arguments as _mcp_args
     _mcp_args(mc_)
 
+    cg = sub.add_parser("calls", help="agent-call layer: run calls and print the who-called-whom call graph")
+    cgs = cg.add_subparsers(dest="ccmd", required=True)
+    cgg = cgs.add_parser("graph", help="print the call graph in a saved state file (JSON state or call result)")
+    cgg.add_argument("state", nargs="?", help="JSON file with the carried state (or a call result); '-' = stdin; "
+                                              "omit for an empty graph")
+    cgg.add_argument("--format", choices=["both", "table", "mermaid", "json"], default="both")
+    cgr = cgs.add_parser("run", help="run one agent call from a JSON arguments file ('-' = stdin) and print the result")
+    cgr.add_argument("call", nargs="?", default="-")
+    cgr.add_argument("--app-dir", help="app folder, to let the call invoke this app's nexus-core tools")
+    cgr.add_argument("--config", help="JSON config file (or set NEXUS_CORE_CONFIG)")
+
     m = sub.add_parser("models", help="describe or verify tiny signed model seeds (needs the models extra)")
     ms = m.add_subparsers(dest="mcmd", required=True)
     md = ms.add_parser("describe", help="write an UNSIGNED model-seed file (sign it with `uasp sign`)")
@@ -111,6 +122,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "mcp":
             from .mcp.cli import run as _run_mcp
             return _run_mcp(args)
+        if args.cmd == "calls":
+            from .calls_cli import run as _run_calls
+            return _run_calls(args)
         if args.cmd == "models":
             return _models(args)
         if args.cmd == "queue":

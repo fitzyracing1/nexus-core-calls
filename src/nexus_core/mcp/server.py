@@ -38,16 +38,20 @@ def _wrap(tb: Toolbox, fn):
 
 
 def build_server(config: Config, *, driver: Any = None, chat_client: Any = None, queue: Any = None,
-                 env: Any = None) -> tuple[MCPServer, Toolbox]:
+                 env: Any = None, calls: Optional[bool] = None) -> tuple[MCPServer, Toolbox]:
     tb = build_toolbox(config, driver=driver, chat_client=chat_client, queue=queue, env=env)
     server = MCPServer("nexus-core", instructions=SERVER_INSTRUCTIONS, version=__version__)
     for spec in tb.specs:
         server.add_tool(_wrap(tb, spec.fn), name=spec.name, description=spec.description)
+    from .calls import calls_enabled, install
+    if calls_enabled(bool(calls), env):
+        # opt-in agent-call layer: agent_call_system + read-only call_graph, who-called-whom graph
+        install(server, tb, _wrap)
     return server, tb
 
 
-def run_stdio(config: Config) -> None:
-    server, tb = build_server(config)
+def run_stdio(config: Config, *, calls: bool = False) -> None:
+    server, tb = build_server(config, calls=calls)
     print(f"nexus-core MCP server: {len(tb.specs)} tools, queue {config.queue_db}, "
           f"browser {config.browser_driver}, chat {'on' if tb.chat_client else 'off'}", file=sys.stderr)
     server.run("stdio")

@@ -377,6 +377,72 @@ with a **throwaway test key** (`ed25519:349662c23a8a33e0`) generated only for
 these examples (the model seeds use the same key); it is not Joshua Almeida's key. Re-sign with your own key and
 replace `trust.json` before real use.
 
+## Agent-call layer and the who-called-whom call graph (nexus-core-calls)
+
+This is a separate copy of nexus-core. It adds an opt-in **agent-call layer** built on
+[agent-call-system](https://github.com/fitzyracing1/agent-call-system) (vendored unchanged in
+``src/nexus_core/_vendor/``), so every app built on it can see **which agents or apps call which
+agents, apps and tools**. The original nexus-core is unchanged. With the layer off, the server,
+its tools and its behaviour are exactly the original.
+
+**Turn it on:** ``nexus-core mcp --calls`` or ``NEXUS_AGENT_CALLS=1``. The server then offers two more tools:
+
+| tool | what it does |
+| --- | --- |
+| ``agent_call_system`` | Runs one agent call. Arguments: ``call_id``, ``caller``, ``callee``, ``parent_call_id``, ``program``, ``state``, and optionally ``invoke``. Returns ``ok``, ``output``, ``plan``, ``results``, ``invoked``, ``next_state`` and ``next_call``. |
+| ``call_graph`` | Read-only. Takes ``state`` (the latest ``next_state``) and ``include_session`` (default true). Returns the edges, the nodes, the recent calls as trees, a text **table** and **Mermaid** (``graph LR``). |
+
+**Each call carries** ``caller`` (who made it), ``callee`` (who or what it called), ``call_id``, and
+``parent_call_id`` when it runs inside another call, which is how nesting is shown (A calls B calls C).
+``program`` is the System on an Agent goal language from agent-call-system; its memory, skills and files
+travel inside the carried state. ``invoke: {"tool": "<nexus-core tool>", "arguments": {...}}`` lets the
+callee use one of this app's nexus-core tools inside the call. That adds the edge ``callee -> tool:<name>``.
+
+**The carried state** holds the agent-call-system state, the call graph and the recent calls. The graph
+edges keep ``count``, ``ok``, ``error``, ``first_seq`` and ``last_seq``. One sha256 digest covers all of it, so a
+changed graph or state is rejected (``tampered_state``) and nothing runs. Retrying a call with the same
+``call_id`` replays the saved answer without counting the edge twice, and re-sending an old call cannot
+rewind the state. Nothing is stored between calls; the state travels in the arguments and results.
+
+**Ordinary MCP tool calls** made by the connected client are also counted while the server runs, as
+``<client name> -> tool:<name>``, where the client name is the one it gives in ``initialize``. These counts
+live only in the server process. ``call_graph`` merges them in unless ``include_session`` is false.
+
+**Command line:**
+
+    nexus-core calls graph state.json              # table + Mermaid; also accepts a saved call result
+    nexus-core calls graph state.json --format mermaid
+    nexus-core calls run call.json                 # run one call from JSON arguments
+    nexus-core calls run call.json --app-dir .     # ...letting invoke reach this app's tools
+
+**Safety stays the same.** ``invoke`` can only reach the tools the MCP server already offers, through the
+same toolbox functions. Risky browser actions are still queued by the gated browser. Approval stays
+human-only: no call can approve, reject or run a queued item, and ``agent_call_system`` and ``call_graph``
+cannot be invoked from inside a call. The layer sees only calls that go through it or through this
+server, not every agent call in the world. ``caller`` and ``callee`` are names the caller gives.
+
+```mermaid
+graph LR
+  n0["chat-app"]
+  n1["planner"]
+  n2["research-app"]
+  n3[/"tool:browser_get_text"/]
+  n4["writer-app"]
+  n5[/"tool:approvals_propose"/]
+  n6["shop-app"]
+  n7[/"tool:browser_click"/]
+  n0 -->|"1 call"| n1
+  n1 -->|"2 calls"| n2
+  n2 -->|"1 call"| n3
+  n2 -->|"1 call"| n4
+  n4 -->|"1 call"| n5
+  n4 -->|"1 call"| n6
+  n6 -->|"1 call"| n7
+```
+
+Tests: ``tests/test_calls.py`` covers edges, nesting, tamper rejection, replay, approval still being
+impossible through calls, and the disabled server being the original.
+
 ## License
 
 Copyright (c) 2026 Joshua Martin Almeida. All rights reserved. See

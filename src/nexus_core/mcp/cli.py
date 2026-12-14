@@ -13,6 +13,8 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("--queue-db", help="approval queue SQLite file (or NEXUS_QUEUE_DB)")
     p.add_argument("--bridge-url", help="nexus-ai bridge URL (or NEXUS_BRIDGE_URL)")
     p.add_argument("--list-tools", action="store_true", help="print the tools this config would offer, then exit")
+    p.add_argument("--calls", action="store_true",
+                   help="enable the agent-call layer: agent_call_system + call_graph tools (or NEXUS_AGENT_CALLS=1)")
     p.add_argument("--print-config", action="store_true", help="print the resolved config, then exit")
 
 
@@ -32,11 +34,11 @@ def run(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     if args.list_tools:
-        _, tb = server.build_server(config)
+        _, tb = server.build_server(config, calls=getattr(args, "calls", False))
         for spec in tb.specs:
             print(f"{spec.name}\t[{', '.join(sorted(spec.effects))}]")
         return 0
-    server.run_stdio(config)
+    server.run_stdio(config, calls=getattr(args, "calls", False))
     return 0
 
 
